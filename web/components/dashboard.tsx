@@ -124,12 +124,12 @@ export function Dashboard() {
             aria-hidden="true"
           />
           <div>
-            <strong>Block production appears paused</strong>
+            <strong>Latest block timestamp is old</strong>
             <p className="mt-1 leading-6 text-[var(--muted)]">
-              No new Wcash block has been indexed for{' '}
-              {formatAge(latestBlockAgeSeconds)}. The explorer is synchronized
-              with its configured node; that does not mean the network is
-              currently producing blocks.
+              The latest block header timestamp is{' '}
+              {formatAge(latestBlockAgeSeconds)} old. Header time can differ
+              from discovery and indexing time; its age does not establish
+              current block production.
             </p>
           </div>
         </aside>
@@ -143,7 +143,7 @@ export function Dashboard() {
           value={`#${status.indexedHeight ?? '—'}`}
           foot={
             status.latestBlockTime
-              ? `Mined ${relativeTime(status.latestBlockTime)}`
+              ? `Block time ${relativeTime(status.latestBlockTime)}`
               : status.lagBlocks === null
                 ? 'Node comparison unavailable'
                 : status.lagBlocks === 0

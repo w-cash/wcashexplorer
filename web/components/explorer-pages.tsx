@@ -500,7 +500,7 @@ function BlockDetailView({ block }: { block: BlockDetail }) {
         <dl className="record-grid p-4 sm:p-5">
           <Record label="Block hash" value={block.hash} mono wide />
           <Record label="Witness hash" value={block.witnessHash} mono wide />
-          <Record label="Mined at" value={relativeTime(block.time)} />
+          <Record label="Block timestamp" value={relativeTime(block.time)} />
           <Record
             label="Size"
             value={`${block.sizeBytes.toLocaleString()} bytes`}
