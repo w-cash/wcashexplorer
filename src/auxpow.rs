@@ -12,7 +12,7 @@ use crate::{
 };
 
 const WITNESS_HASH_DOMAIN: &[u8] = b"WcashExplorer/AuxPoW-witness/v1\0";
-const VERIFIER_VERSION: &str = "wcash-zcash-aux@9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a";
+const VERIFIER_VERSION: &str = "wcash-zcash-aux@762d282333d509571b98e93e89f1f70d8e533b61";
 const SOLUTION_OFFSET: usize = 140;
 
 /// Performs local consensus verification plus exact Wcash and parent-chain lookups.
@@ -123,7 +123,7 @@ impl AuxPowVerifier {
     }
 }
 
-/// Select a built-in profile; only frozen Wcash Mainnet can activate NU7.
+/// Select a built-in profile; only frozen Wcash Mainnet activates newer parents.
 fn consensus_network(network_id: &str, genesis_hash: &str) -> Result<Network> {
     let network = match network_id {
         "mainnet" => Network::try_new_wcash_mainnet()
@@ -141,7 +141,7 @@ fn consensus_network(network_id: &str, genesis_hash: &str) -> Result<Network> {
         ));
     };
     // Testnet keeps its existing configured genesis and RPC identity checks.
-    // It never enables NU7, including for historical Testnet profiles.
+    // It never enables NU7 or NU8, including for historical Testnet profiles.
     if network.is_wcash_mainnet() && parameters.genesis_hash().to_string() != genesis_hash {
         return Err(ExplorerError::Config(format!(
             "Wcash verifier genesis does not match the built-in {network_id} profile"
@@ -159,12 +159,16 @@ fn parent_rules_at_height(network: &Network, height: u64) -> Result<ParentCoinba
         .ok_or_else(|| {
             ExplorerError::InvalidAuxPow("Wcash block height is out of range".to_owned())
         })?;
-    Ok(ParentCoinbaseRules::for_candidate_height(
+    ParentCoinbaseRules::for_candidate_height_with_nu8(
         height.0,
         network
             .wcash_nu7_parent_activation_height()
             .map(|height| height.0),
-    ))
+        network
+            .wcash_nu8_parent_activation_height()
+            .map(|height| height.0),
+    )
+    .map_err(|error| ExplorerError::InvalidAuxPow(error.to_string()))
 }
 
 async fn observe_parent(
@@ -542,6 +546,10 @@ mod tests {
             (51_349, ParentCoinbaseRules::Legacy),
             (51_350, ParentCoinbaseRules::LegacyAndNu7),
             (51_351, ParentCoinbaseRules::LegacyAndNu7),
+            (91_921, ParentCoinbaseRules::LegacyAndNu7),
+            (91_922, ParentCoinbaseRules::LegacyAndNu7AndNu8),
+            (91_923, ParentCoinbaseRules::LegacyAndNu7AndNu8),
+            (91_921, ParentCoinbaseRules::LegacyAndNu7),
             (51_349, ParentCoinbaseRules::Legacy),
         ] {
             assert_eq!(parent_rules_at_height(&mainnet, height).unwrap(), expected);
@@ -551,7 +559,16 @@ mod tests {
             "0271b5b0a10b2838f43cccdec9ca2f72aa72a7c103830082bac8f82f47f0593a",
         )
         .expect("existing Testnet identity retains legacy rules");
-        for height in [0, 51_349, 51_350, 51_351, u64::from(Height::MAX.0)] {
+        for height in [
+            0,
+            51_349,
+            51_350,
+            51_351,
+            91_921,
+            91_922,
+            91_923,
+            u64::from(Height::MAX.0),
+        ] {
             assert_eq!(
                 parent_rules_at_height(&testnet, height).unwrap(),
                 ParentCoinbaseRules::Legacy
@@ -749,6 +766,149 @@ mod tests {
             block.height = height;
             assert!(verifier.verify(&block, &raw).await.unwrap().is_some());
         }
+        server.abort();
+        let _ = server.await;
+    }
+
+    fn recorded_mainnet_fixture(encoded: &str) -> (RpcBlock, Vec<u8>) {
+        let fixture: Value = serde_json::from_str(encoded).unwrap();
+        let raw = hex::decode(fixture["child_block_hex"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            hex::encode(Sha256::digest(&raw)),
+            fixture["raw_sha256"].as_str().unwrap()
+        );
+        let block: RpcBlock = serde_json::from_value(fixture["rpc_block"].clone()).unwrap();
+        assert_eq!(block.hash, fixture["hash"].as_str().unwrap());
+        assert_eq!(block.height, fixture["height"].as_u64().unwrap());
+        (block, raw)
+    }
+
+    async fn recorded_witness_rpc(
+        block: &RpcBlock,
+        response_state: &str,
+    ) -> (ZebraRpc, tokio::task::JoinHandle<()>) {
+        use axum::extract::State;
+        use std::sync::Arc;
+
+        async fn status(
+            State(fixture): State<Arc<(Value, Value)>>,
+            Json(request): Json<Value>,
+        ) -> Json<Value> {
+            assert_eq!(request["method"], "getauxblockstatus");
+            assert_eq!(request["params"], fixture.0);
+            Json(json!({
+                "jsonrpc": "2.0", "id": request["id"],
+                "result": fixture.1, "error": null
+            }))
+        }
+        let result = if response_state == "best_chain" {
+            json!({"state": "best_chain", "confirmations": 1})
+        } else {
+            json!({"state": response_state})
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = Router::new()
+            .route("/", post(status))
+            .with_state(Arc::new((json!([block.hash, block.solution]), result)));
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let rpc = ZebraRpc::new(
+            RpcConfig {
+                label: "recorded-mainnet-witness".to_owned(),
+                url: format!("http://{address}/").parse().unwrap(),
+                auth: RpcAuth::None,
+            },
+            Duration::from_secs(2),
+        )
+        .unwrap();
+        (rpc, server)
+    }
+
+    #[tokio::test]
+    async fn verifies_recorded_mainnet_nu8_blocks_and_preserves_pre_activation_history() {
+        for encoded in [
+            include_str!("../tests/fixtures/nu8/mainnet-91921.json"),
+            include_str!("../tests/fixtures/nu8/mainnet-91922.json"),
+            include_str!("../tests/fixtures/nu8/mainnet-91927.json"),
+        ] {
+            let (mut block, raw) = recorded_mainnet_fixture(encoded);
+            let (rpc, server) = recorded_witness_rpc(&block, "best_chain").await;
+            let verifier = AuxPowVerifier::new(
+                rpc,
+                Vec::new(),
+                "mainnet",
+                zebra_chain::block::genesis::WCASH_MAINNET_GENESIS_HASH,
+            )
+            .unwrap();
+            let evidence = verifier.verify(&block, &raw).await.unwrap().unwrap();
+            assert_eq!(evidence.verifier_version, VERIFIER_VERSION);
+            assert_eq!(evidence.exact_witness_state, "best_chain");
+            assert_eq!(
+                evidence.parent_lookup_state,
+                ParentLookupState::NotConfigured
+            );
+            if block.height >= 91_922 {
+                let solution = solution_from_raw_block(&raw).unwrap();
+                let proof = AuxPowProof::decode(&solution).unwrap();
+                assert_eq!(
+                    &proof.coinbase_bytes()[8..12],
+                    &0x42e1_3092_u32.to_le_bytes()
+                );
+                for height in [91_921, 91_922, 91_923, 91_921] {
+                    block.height = height;
+                    let result = verifier.verify(&block, &raw).await;
+                    if height < 91_922 {
+                        assert!(matches!(result, Err(ExplorerError::InvalidAuxPow(_))));
+                    } else {
+                        assert!(result.unwrap().is_some());
+                    }
+                }
+            }
+            server.abort();
+            let _ = server.await;
+        }
+    }
+
+    #[tokio::test]
+    async fn recorded_nu8_proof_still_requires_raw_identity_and_exact_best_chain_witness() {
+        let (mut block, raw) =
+            recorded_mainnet_fixture(include_str!("../tests/fixtures/nu8/mainnet-91922.json"));
+        let (_, wrong_raw) =
+            recorded_mainnet_fixture(include_str!("../tests/fixtures/nu8/mainnet-91927.json"));
+        let (rpc, server) = recorded_witness_rpc(&block, "side_chain").await;
+        let verifier = AuxPowVerifier::new(
+            rpc.clone(),
+            Vec::new(),
+            "mainnet",
+            zebra_chain::block::genesis::WCASH_MAINNET_GENESIS_HASH,
+        )
+        .unwrap();
+        assert!(matches!(
+            verifier.verify(&block, &wrong_raw).await,
+            Err(ExplorerError::InvalidAuxPow(_))
+        ));
+        let testnet = AuxPowVerifier::new(
+            rpc,
+            Vec::new(),
+            "testnet",
+            zebra_chain::block::genesis::WCASH_TESTNET_GENESIS_HASH,
+        )
+        .unwrap();
+        assert!(matches!(
+            testnet.verify(&block, &raw).await,
+            Err(ExplorerError::InvalidAuxPow(_))
+        ));
+        let error = verifier.verify(&block, &raw).await.unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("exact witness as canonical: side_chain")
+        );
+        block.hash = "ff".repeat(32);
+        assert!(matches!(
+            verifier.verify(&block, &raw).await,
+            Err(ExplorerError::InvalidAuxPow(_))
+        ));
         server.abort();
         let _ = server.await;
     }

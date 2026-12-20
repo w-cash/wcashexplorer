@@ -2,7 +2,7 @@
 name = "wcashexplorer"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.91"
 license = "MIT OR Apache-2.0"
 description = "Reorg-safe Wcash block indexer and explorer API"
 repository = "https://github.com/w-cash/wcashexplorer"
@@ -29,22 +29,33 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 url = { version = "2.5", features = ["serde"] }
 uuid = { version = "1.18", features = ["serde", "v4"] }
-wcash-zcash-aux = { git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", features = ["zebra"] }
-zebra-chain = { git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", features = ["wcash-consensus"] }
+wcash-zcash-aux = { git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", features = ["zebra"] }
+zebra-chain = { git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", features = ["wcash-consensus"] }
 
 [patch.crates-io]
-# Keep Wcash legacy domains and the isolated NU7 parent dependencies on the same
+# Keep Wcash legacy domains and isolated NU7/NU8 parent dependencies on the same
 # reviewed Wolf revision. Dependency-workspace patch tables are not inherited.
-zcash_primitives = { git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=0.30.1" }
-zcash_protocol = { git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=0.10.5" }
-aead_nu7 = { package = "aead", git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=0.6.1" }
-cipher_nu7 = { package = "cipher", git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=0.5.2" }
-curve25519_dalek_nu7 = { package = "curve25519-dalek", git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=5.0.0" }
-ed25519_zebra_nu7 = { package = "ed25519-zebra", git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=5.0.0" }
-universal_hash_nu7 = { package = "universal-hash", git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=0.6.1" }
-zcash_script_nu7 = { package = "zcash_script", git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=0.6.0" }
-zcash_transparent_nu7 = { package = "zcash_transparent", git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=0.11.0" }
-zcash_address_nu7 = { package = "zcash_address", git = "https://github.com/w-cash/wolf", rev = "9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a", version = "=0.14.0" }
+zcash_primitives = { git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.30.1" }
+zcash_protocol = { git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.10.5" }
+aead_nu7 = { package = "aead", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.6.1" }
+cipher_nu7 = { package = "cipher", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.5.2" }
+curve25519_dalek_nu7 = { package = "curve25519-dalek", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=5.0.0" }
+ed25519_zebra_nu7 = { package = "ed25519-zebra", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=5.0.0" }
+universal_hash_nu7 = { package = "universal-hash", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.6.1" }
+zcash_script_nu7 = { package = "zcash_script", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.6.0" }
+zcash_transparent_nu7 = { package = "zcash_transparent", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.11.0" }
+zcash_address_nu7 = { package = "zcash_address", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.14.0" }
+
+# The NU8 closure coexists with the historical Wcash and NU7 package versions.
+# Dependency-workspace patches are not inherited by this explorer workspace.
+bip32_nu8 = { package = "bip32", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.6.0" }
+zcash_address_nu8 = { package = "zcash_address", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.15.0" }
+zcash_primitives_nu8 = { package = "zcash_primitives", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.32.0" }
+orchard_nu8 = { package = "orchard", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.17.0" }
+sapling_crypto_nu8 = { package = "sapling-crypto", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=0.10.0" }
+
+[patch."https://github.com/ZcashFoundation/zebra"]
+zebra_chain_nu8 = { package = "zebra-chain", git = "https://github.com/w-cash/wolf", rev = "762d282333d509571b98e93e89f1f70d8e533b61", version = "=20.0.0" }
 
 [dev-dependencies]
 pretty_assertions = "1.4"
