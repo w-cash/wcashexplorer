@@ -90,7 +90,7 @@ reload Nginx; leave Testnet running throughout.
 ## NU7 parent compatibility
 
 Build the indexer with its committed lockfile. Its AuxPoW verifier is pinned to
-Wolf `9ea02e480d1583dfb26ef2ad46ee3ee7e84d1f8a` and selects parent coinbase
+Wolf `762d282333d509571b98e93e89f1f70d8e533b61` and selects parent coinbase
 rules from the frozen Wcash Mainnet profile at each child block height. Legacy
 proofs remain valid; official NU7 parent coinbases become valid at WEC height
 51,350. Re-indexing a historical block or rolling back below that height uses
@@ -111,3 +111,26 @@ configuration and database. Once NU7 witnesses appear, the legacy verifier
 cannot index them; use a compatible release rather than rolling back to the
 old verifier. No PostgreSQL migration or web rebuild is required for this
 compatibility patch.
+
+## NU8 parent compatibility
+
+The pinned verifier additionally selects the built-in Mainnet NU8 policy at
+child height 91,922, retaining the historical Legacy and NU7 rules. Selection
+uses each indexed block's height, not the live parent tip or clock; revisiting
+91,921 restores the NU7 policy. Testnet remains legacy-only. The explorer does
+not define an activation constant or accept v7 parent coinbases.
+
+Upgrade the dedicated Wcash node and indexer as a compatible pair. A node-only
+upgrade leaves the old in-process verifier unable to index NU8 witnesses.
+Preserve the database, environment, cookie path, identity, and Wcash-only
+observer configuration. Refresh the paired indexer's existing cookie credential
+after the node restart, then verify matching canonical hashes, exact-witness
+acceptance, catch-up, API readiness, and the rendered Mainnet page. Do not
+restart or reconfigure Testnet. No database migration or web rebuild is needed.
+
+The stored Mainnet 91,921/91,922/91,927 regression fixtures are observations
+from a configured node, not evidence of independently operated sources or
+parent-chain canonicality. Their child header timestamps can predate discovery.
+Once NU8 blocks exist, the old verifier cannot follow them: preserve state and
+use a compatible forward repair rather than restoring the old verifier or
+rewinding the database.
